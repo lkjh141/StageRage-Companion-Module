@@ -10,6 +10,7 @@
    - every use goes into the activity log.
 
    Blackout, disarm and master down always work. No key can raise the flash limit.
+
 3. **Coverage: every tool where it is possible.** That means every Bridge, the dashboards, clocks and countdowns, the Sound Meter, tour day data, and anything else StageRage shows. Web-only tools need a local or signed-in read path first; each one is designed with the same key and permission model.
 4. **Network video output: blocked.** No key may start a network video sender. This stays a choice made in the Bridge window.
 

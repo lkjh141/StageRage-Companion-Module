@@ -1,0 +1,27 @@
+{
+	"$schema": "../node_modules/@companion-module/base/assets/manifest.schema.json",
+	"type": "connection",
+	"id": "stagerage",
+	"name": "stagerage",
+	"shortname": "StageRage",
+	"description": "Control StageRage Bridges (Crew Control, Video, Timecode, Light Music) on the local network",
+	"version": "0.0.0",
+	"license": "MIT",
+	"repository": "git+https://github.com/lkjh141/StageRage-Companion-Module.git",
+	"bugs": "https://github.com/lkjh141/StageRage-Companion-Module/issues",
+	"maintainers": [
+		{
+			"name": "StageRage"
+		}
+	],
+	"runtime": {
+		"type": "node22",
+		"api": "nodejs-ipc",
+		"apiVersion": "0.0.0",
+		"entrypoint": "../src/main.js"
+	},
+	"legacyIds": [],
+	"manufacturer": "StageRage",
+	"products": ["Crew Control Bridge", "Video Bridge", "Timecode Bridge", "Light Music Bridge"],
+	"keywords": ["show control", "intercom", "timecode", "lighting", "touring"]
+}
