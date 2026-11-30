@@ -1,0 +1,1 @@
+# StageRage-Companion-Module
