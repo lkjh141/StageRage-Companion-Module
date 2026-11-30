@@ -1,0 +1,76 @@
+name: CI
+
+# Lint, format, tests, the Companion module check and the package build, plus a dependency audit.
+# Runs on every pull request and every push to main, and weekly so new advisories are found without a code change.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '17 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    name: Lint, test and package
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '22.x'
+          package-manager-cache: false
+      - name: Enable corepack
+        run: corepack enable
+      - name: Lockfile rules
+        run: |
+          test ! -f package-lock.json || { echo "package-lock.json found; this repository uses yarn"; exit 1; }
+          test -f yarn.lock || { echo "yarn.lock missing"; exit 1; }
+      - name: Install (immutable lockfile, no install scripts)
+        run: yarn install --immutable
+      - name: Manifest checks
+        run: bash scripts/check-manifest.sh
+      - name: Format
+        run: yarn format:check
+      - name: Lint
+        run: yarn lint
+      - name: Tests
+        run: yarn test
+      - name: Companion module check
+        run: yarn check
+      - name: Package
+        run: yarn package
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package
+          path: '*.tgz'
+          if-no-files-found: error
+          retention-days: 14
+
+  audit:
+    name: Dependency audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '22.x'
+          package-manager-cache: false
+      - name: Enable corepack
+        run: corepack enable
+      - name: Audit all dependencies (moderate and above fail)
+        run: yarn npm audit --all --recursive --severity moderate
