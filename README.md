@@ -22,6 +22,10 @@ Every GO and arm is **two buttons** (arm, then GO within a few seconds); the but
 - **Another computer on the network:** HTTPS only. Tick _Secure connection_ and paste the Bridge's certificate authority (the same one a phone installs). Without it TLS refuses the connection.
 - **The address must be local:** a private IPv4 address, a link-local or unique-local IPv6 address, `localhost`, or a name ending `.local`, `.lan`, `.internal` or `.home.arpa` (or with no dot). A public address or an ordinary domain name is refused before anything is sent, so a key never travels over the internet.
 
+## Stream Deck
+
+See `docs/stream-deck.md`: Companion with a Stream Deck, step by step.
+
 ## Development
 
 `yarn install`, `yarn test` (35 tests, with mock Bridges), `yarn lint`, `yarn format:check`, `yarn check`, `yarn package`. The Bridge client is in `src/client/` and has no Companion import, so another program can reuse it. Each Bridge is plain data in `src/bridges/`.
