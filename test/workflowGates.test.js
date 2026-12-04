@@ -136,3 +136,16 @@ test('no workflow touches a host outside the repository: the only network calls 
 	const lint = jobs(read('security.yml'))['workflow-lint']
 	assert.match(lint, /sha256sum --check --strict/, 'the downloaded lint tools are checksum-verified')
 })
+
+test('only the report-only base-version job may change the lockfile; every other install is immutable', () => {
+	for (const f of files)
+		for (const [name, block] of Object.entries(jobs(read(f)))) {
+			const installs = [...block.matchAll(/yarn install[^\n]*/g)].map((m) => m[0])
+			for (const line of installs) {
+				if (line.includes('--no-immutable')) {
+					assert.equal(`${f}:${name}`, 'ci.yml:base-versions', `${f}:${name} may not install without the lockfile check: ${line}`)
+					assert.match(block, /continue-on-error: true/, 'the job that changes the lockfile stays report only')
+				} else assert.match(line, /--immutable/, `${f}:${name}: ${line} must be immutable`)
+			}
+		}
+})

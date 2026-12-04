@@ -147,7 +147,8 @@ jobs:
           yarn install --immutable
           # Edit the manifest, then install: the version under test is a manifest change, not an ad-hoc package install outside the lockfile.
           node -e "const fs=require('fs');const p=JSON.parse(fs.readFileSync('package.json','utf8'));p.dependencies['@companion-module/base']=process.env.BASE;fs.writeFileSync('package.json',JSON.stringify(p,null,'\t')+'\n')"
-          yarn install --mode=skip-build
+          # CI turns on immutable installs, and this one changes the lockfile on purpose (the version under test), so it says so. Hardened mode stays on.
+          yarn install --mode=skip-build --no-immutable
           yarn why @companion-module/base
       - run: yarn test
       - run: yarn check
