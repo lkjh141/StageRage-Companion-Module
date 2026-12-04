@@ -2,6 +2,8 @@ name: CI
 
 # Lint, format, tests, the Companion module check and the package build, plus a dependency audit.
 # Runs on every pull request and every push to main, and weekly so new advisories are found without a code change.
+# `Tests (Node ...)` runs the unit and contract tests on Node 22 (the runtime the module declares) and 24 (the next one). `Companion base API versions` installs the
+# oldest and the newest @companion-module/base the manifest allows and reports; it never blocks a merge. `Verified` is the one required check.
 
 on:
   pull_request:
@@ -24,6 +26,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      - name: Watch the runner's network connections (audit only, plan H)
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -63,6 +70,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      - name: Watch the runner's network connections (audit only, plan H)
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -74,3 +86,90 @@ jobs:
         run: corepack enable
       - name: Audit all dependencies (moderate and above fail)
         run: yarn npm audit --all --recursive --severity moderate
+
+  tests:
+    name: Tests (Node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['22.x', '24.x']
+    steps:
+      - name: Watch the runner's network connections (audit only, plan H)
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '${{ matrix.node }}'
+          package-manager-cache: false
+      - name: Enable corepack
+        run: corepack enable
+      - name: Install (immutable lockfile, no install scripts)
+        run: yarn install --immutable
+      - name: Unit tests and the Bridge control API contract tests (C1, C3)
+        run: yarn test
+
+  base-versions:
+    name: Companion base API (${{ matrix.base }}, report only)
+    # Report only, on purpose: a new release of @companion-module/base can fail the module's check for a reason that is Bitfocus's to explain, and that must be
+    # seen, not allowed to hold every merge. It is not part of `Verified`.
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        base: ['2.1.3', 'latest']
+    steps:
+      - name: Watch the runner's network connections (audit only, plan H)
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '22.x'
+          package-manager-cache: false
+      - name: Enable corepack
+        run: corepack enable
+      - name: Install (immutable lockfile), then the base version under test
+        env:
+          BASE: ${{ matrix.base }}
+        run: |
+          set -euo pipefail
+          yarn install --immutable
+          # Edit the manifest, then install: the version under test is a manifest change, not an ad-hoc package install outside the lockfile.
+          node -e "const fs=require('fs');const p=JSON.parse(fs.readFileSync('package.json','utf8'));p.dependencies['@companion-module/base']=process.env.BASE;fs.writeFileSync('package.json',JSON.stringify(p,null,'\t')+'\n')"
+          yarn install --mode=skip-build
+          yarn why @companion-module/base
+      - run: yarn test
+      - run: yarn check
+
+  verified:
+    name: Verified
+    # The one check that never changes its name (matrix job names change, a renamed required check blocks every merge). It needs every job above that is meant to block a merge and fails if any of them failed or was
+    # cancelled; a job skipped on purpose (dependency review runs on pull requests only) counts as passing. `always()` keeps it from being skipped when a job fails.
+    if: ${{ always() }}
+    needs: [build, audit, tests]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    env:
+      NEEDS: ${{ toJSON(needs) }}
+    steps:
+      - name: Watch the runner's network connections (audit only, plan H)
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+      - name: Every job it needs passed or was skipped on purpose
+        run: |
+          set -euo pipefail
+          echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          echo "$NEEDS" | jq -e 'all(.[]; .result == "success" or .result == "skipped")' > /dev/null
