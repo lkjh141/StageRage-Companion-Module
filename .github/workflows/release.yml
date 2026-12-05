@@ -1,7 +1,7 @@
 name: Release
 
 # Push a tag vX.Y.Z (matching package.json "version") to build the Companion package, attest its provenance and
-# publish a GitHub release with the .tgz and its SHA-256. Users import the .tgz in Companion (Modules > Import).
+# publish a GitHub release with the .tgz and its SHA-256, then read the published release back and check it (attestation and SHA-256). Users import the .tgz in Companion (Modules > Import).
 
 on:
   push:
@@ -24,10 +24,15 @@ jobs:
       id-token: write
       attestations: write
     steps:
+      - name: Watch the runner's network connections (audit only, plan H)
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '22.x'
           package-manager-cache: false
@@ -67,6 +72,11 @@ jobs:
     permissions:
       contents: write
     steps:
+      - name: Watch the runner's network connections (audit only, plan H)
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release
@@ -79,3 +89,36 @@ jobs:
           prerelease=""
           case "$TAG" in *-*) prerelease="--prerelease" ;; esac
           gh release create "$TAG" ./*.tgz SHA256SUMS.txt --repo "$REPO" --title "$TAG" --generate-notes --verify-tag $prerelease
+
+  verify-published:
+    name: Verify the published release
+    needs: [build, publish]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      attestations: read
+    steps:
+      - name: Watch the runner's network connections (audit only, plan H)
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: built
+      - name: Download what was published, then compare it with what was built
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          mkdir published
+          gh release download "$TAG" --repo "$REPO" --dir published
+          # exactly the package and its checksum file, nothing else
+          [ "$(find published -type f | wc -l)" -eq 2 ] || { echo "::error::the release must hold exactly the package and SHA256SUMS.txt"; find published -type f; exit 1; }
+          for f in built/*.tgz built/SHA256SUMS.txt; do cmp "$f" "published/$(basename "$f")" || { echo "::error::$(basename "$f") differs from what was built"; exit 1; }; done
+          (cd published && sha256sum -c SHA256SUMS.txt)
+          for f in published/*.tgz; do gh attestation verify "$f" --repo "$REPO"; done
+          echo "The published release matches the build, its SHA-256 and its build provenance."

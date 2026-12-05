@@ -1,6 +1,6 @@
 name: Security
 
-# Secret scan, workflow lint, CodeQL and (on pull requests) the dependency review.
+# Secret scan, workflow lint (zizmor, and actionlint with shellcheck), CodeQL and (on pull requests) the dependency review. `Security verified` is the gate that needs them all.
 
 on:
   pull_request:
@@ -27,6 +27,11 @@ jobs:
       GITLEAKS_VERSION: 8.30.1
       GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
     steps:
+      - name: Watch the runner's network connections (audit only, plan H)
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
@@ -50,6 +55,11 @@ jobs:
       contents: read
       security-events: write
     steps:
+      - name: Watch the runner's network connections (audit only, plan H)
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -69,14 +79,19 @@ jobs:
       matrix:
         language: [javascript-typescript, actions]
     steps:
+      - name: Watch the runner's network connections (audit only, plan H)
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: github/codeql-action/init@9b3254085494b55a0f7c4c2b3d2d52cc712ce370 # v4.39.1
+      - uses: github/codeql-action/init@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
         with:
           languages: ${{ matrix.language }}
           queries: security-extended
-      - uses: github/codeql-action/analyze@9b3254085494b55a0f7c4c2b3d2d52cc712ce370 # v4.39.1
+      - uses: github/codeql-action/analyze@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
 
   dependency-review:
     name: Dependency review
@@ -87,12 +102,68 @@ jobs:
       contents: read
       pull-requests: write
     steps:
+      - name: Watch the runner's network connections (audit only, plan H)
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/dependency-review-action@a1d282b36b6f3519aa1f3fc636f609c47dddb294 # v5.0.0
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
         with:
           fail-on-severity: moderate
           # The module's own code is MIT. Copyleft dependencies need an owner decision before they are added.
           deny-licenses: GPL-2.0-only, GPL-2.0-or-later, GPL-3.0-only, GPL-3.0-or-later, AGPL-3.0-only, AGPL-3.0-or-later
           comment-summary-in-pr: on-failure
+
+  workflow-lint:
+    name: Workflow and shell lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+      SHELLCHECK_SHA256: 8c3be12b05d5c177a04c29e3c78ce89ac86f1595681cab149b65b97c4e227198
+    steps:
+      - name: Watch the runner's network connections (audit only, plan H)
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install pinned actionlint v1.7.12 and shellcheck v0.11.0 (checksum-verified)
+        run: |
+          set -euo pipefail
+          tools="$RUNNER_TEMP/lint-tools"; mkdir -p "$tools"
+          curl -fsSL --retry 3 -o "$tools/actionlint.tgz" https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz
+          curl -fsSL --retry 3 -o "$tools/shellcheck.tar.xz" https://github.com/koalaman/shellcheck/releases/download/v0.11.0/shellcheck-v0.11.0.linux.x86_64.tar.xz
+          echo "$ACTIONLINT_SHA256  $tools/actionlint.tgz" | sha256sum --check --strict
+          echo "$SHELLCHECK_SHA256  $tools/shellcheck.tar.xz" | sha256sum --check --strict
+          tar -xzf "$tools/actionlint.tgz" -C "$tools" actionlint
+          tar -xJf "$tools/shellcheck.tar.xz" -C "$tools" --strip-components=1 shellcheck-v0.11.0/shellcheck
+          echo "$tools" >> "$GITHUB_PATH"
+      - run: actionlint -shellcheck= .github/workflows/*.yml
+      - run: shellcheck -S error scripts/*.sh
+
+  verified:
+    name: Security verified
+    # The one check that never changes its name (CodeQL and the lints run in this workflow, so this is its own gate next to `Verified` in ci.yml). It needs every job above that is meant to block a merge and fails if any of them failed or was
+    # cancelled; a job skipped on purpose (dependency review runs on pull requests only) counts as passing. `always()` keeps it from being skipped when a job fails.
+    if: ${{ always() }}
+    needs: [gitleaks, zizmor, codeql, dependency-review, workflow-lint]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    env:
+      NEEDS: ${{ toJSON(needs) }}
+    steps:
+      - name: Watch the runner's network connections (audit only, plan H)
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+      - name: Every job it needs passed or was skipped on purpose
+        run: |
+          set -euo pipefail
+          echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          echo "$NEEDS" | jq -e 'all(.[]; .result == "success" or .result == "skipped")' > /dev/null
