@@ -1,0 +1,2 @@
+# A made-up key in a test (srk_0a1b2c3d_ followed by 43 times K), checked by hand 2026-12-05; only this commit, file, rule and line.
+4e455e480aa8e61fb498aace5632f2de3a7e8246:test/bridgeApi.test.js:generic-api-key:15

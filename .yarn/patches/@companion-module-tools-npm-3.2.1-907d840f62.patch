@@ -1,0 +1,20 @@
+diff --git a/dist/scripts/lib/build-util.js b/dist/scripts/lib/build-util.js
+index fcf020030b4b2f2a4d9bff9ab68a0f04ef0adfaf..24c4535980b19aa5157d3fdc849924bf7b1d3876 100644
+--- a/dist/scripts/lib/build-util.js
++++ b/dist/scripts/lib/build-util.js
+@@ -202,10 +202,11 @@ export async function buildPackage(frameworkPackageName, validateManifest, modul
+     }
+     tgzFile += '.tgz';
+     console.log('Writing compressed package output to', tgzFile);
+-    await tar
+-        .create({
++    // Patched in the StageRage Companion module: tar 8 no longer returns a stream from create() without `file`; writing through `file`
++    // gives the same archive and works on tar 7 and 8 (tar 7 has open advisories).
++    await tar.create({
+         gzip: true,
+         cwd: 'pkg',
+-    }, [innerFolderName])
+-        .pipe(fs.createWriteStream(tgzFile));
++        file: tgzFile,
++    }, [innerFolderName]);
+ }
