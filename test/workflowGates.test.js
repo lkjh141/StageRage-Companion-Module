@@ -143,7 +143,11 @@ test('only the report-only base-version job may change the lockfile; every other
 			const installs = [...block.matchAll(/yarn install[^\n]*/g)].map((m) => m[0])
 			for (const line of installs) {
 				if (line.includes('--no-immutable')) {
-					assert.equal(`${f}:${name}`, 'ci.yml:base-versions', `${f}:${name} may not install without the lockfile check: ${line}`)
+					assert.equal(
+						`${f}:${name}`,
+						'ci.yml:base-versions',
+						`${f}:${name} may not install without the lockfile check: ${line}`,
+					)
 					assert.match(block, /continue-on-error: true/, 'the job that changes the lockfile stays report only')
 				} else assert.match(line, /--immutable/, `${f}:${name}: ${line} must be immutable`)
 			}
