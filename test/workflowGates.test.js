@@ -39,7 +39,7 @@ test('every job has a timeout, and no workflow grants a write permission at the 
 		const text = read(f)
 		assert.doesNotMatch(
 			text.split('\njobs:\n')[0],
-			/^permissions:\s*\n(?:\s+.*\n)*?\s+\w[\w-]*: write/m,
+			/^permissions:[ \t]*\n(?:[ \t]*\n|[ \t]+\S.*\n)*?[ \t]+\w[\w-]*: write/m,
 			`${f}: top-level write permission`,
 		)
 		for (const [name, block] of Object.entries(jobs(text)))

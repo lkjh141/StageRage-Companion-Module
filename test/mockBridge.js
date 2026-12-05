@@ -5,6 +5,8 @@ export const KEY = 'k'.repeat(32)
 
 /** @param {{ state?: object, routes?: Record<string, (body: any, request: any) => { status?: number, body?: object }>, key?: string }} options */
 export async function startMock({ state = { ok: true, state: {} }, routes = {}, key = KEY } = {}) {
+	// A Map, so a request path such as /__proto__ or /constructor can never reach an inherited property.
+	const table = new Map(Object.entries(routes))
 	const calls = []
 	const streams = new Set()
 	const server = http.createServer((req, res) => {
@@ -33,8 +35,8 @@ export async function startMock({ state = { ok: true, state: {} }, routes = {}, 
 				return send(400, { ok: false, error: 'Not JSON' })
 			}
 			calls.push({ method: req.method, path: req.url, body, auth: req.headers.authorization })
-			const route = routes[req.url]
-			if (!route) return send(404, { ok: false, error: 'Unknown command.' })
+			const route = table.get(req.url)
+			if (typeof route !== 'function') return send(404, { ok: false, error: 'Unknown command.' })
 			const answer = route(body, req)
 			return send(answer.status ?? 200, { ok: (answer.status ?? 200) < 300, ...answer.body })
 		})
