@@ -23,7 +23,7 @@
 		"yarn": "^4"
 	},
 	"dependencies": {
-		"@companion-module/base": "~2.1.3"
+		"@companion-module/base": "~2.2.2"
 	},
 	"devDependencies": {
 		"@companion-module/tools": "patch:@companion-module/tools@npm%3A3.2.1#~/.yarn/patches/@companion-module-tools-npm-3.2.1-907d840f62.patch",
