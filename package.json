@@ -27,8 +27,8 @@
 	},
 	"devDependencies": {
 		"@companion-module/tools": "patch:@companion-module/tools@npm%3A3.2.1#~/.yarn/patches/@companion-module-tools-npm-3.2.1-907d840f62.patch",
-		"eslint": "^10.2.0",
-		"prettier": "^3.8.1"
+		"eslint": "^10.17.0",
+		"prettier": "^3.10.3"
 	},
 	"prettier": "@companion-module/tools/.prettierrc.json",
 	"packageManager": "yarn@4.18.1",
